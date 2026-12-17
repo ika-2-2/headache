@@ -1,0 +1,182 @@
+<div id="pressure-preview" lang="ja">
+  <header><strong>気圧グラフ</strong><span>東京　／　サンプル</span></header>
+  <div class="layout">
+    <section aria-label="時間ごとの気圧">
+      <div class="reading" aria-live="polite">
+        <div><small id="date"></small><b id="hour"></b></div>
+        <div><small id="weather"></small><b id="pressure"></b> hPa</div>
+        <div><small id="period"></small><strong id="diff"></strong></div>
+      </div>
+      <div id="forecast"></div>
+      <div class="legend">
+        <span style="--tone:var(--mild)">↘ やや低下</span>
+        <span style="--tone:var(--fall)">↓ 低下</span>
+        <span style="--tone:var(--fast)">⇊ 急低下</span>
+        <span style="--tone:var(--rise)">↑ 上昇</span>
+      </div>
+      <nav aria-label="時間の移動">
+        <button id="previous">‹ 1時間前</button>
+        <button id="now">今へ</button>
+        <button id="next">1時間後 ›</button>
+      </nav>
+    </section>
+    <section class="list" aria-label="日別の最大低下量">
+      <div class="caption"><strong>10日先まで</strong><span>最大低下量（hPa）</span></div>
+      <div id="days"></div>
+    </section>
+  </div>
+</div>
+<style>
+#pressure-preview {
+  color-scheme: light dark;
+  --paper:light-dark(#fff,#16252c); --ink:light-dark(#203e48,#e1eff0);
+  --rule:light-dark(#dce6e7,#3e5158); --sub:light-dark(#506870,#b4c9cf);
+  --sea:light-dark(#087d7c,#70d5cb); --line:light-dark(#176bca,#87c4ff);
+  --mist:light-dark(#eff6f7,#21373e); --mild:light-dark(#fff2b5,#50481b);
+  --fall:light-dark(#ffdbab,#643c1c); --fast:light-dark(#ffc5cb,#6f303e);
+  --rise:light-dark(#e7ddff,#433763);
+  font:14px/1.45 -apple-system, "Hiragino Sans", "Yu Gothic", sans-serif;
+  font-variant-numeric:tabular-nums; color:var(--ink); background:var(--paper);
+  border:1px solid var(--rule); border-radius:14px; overflow:hidden; container-type:inline-size;
+}
+#pressure-preview * {box-sizing:border-box}
+#pressure-preview header {display:flex;gap:20px;align-items:center;flex-wrap:wrap;padding:13px 16px;background:light-dark(#117f80,#105a5e);color:light-dark(#fff,#ecffff);font-size:16px}
+#pressure-preview header span {font-size:12px}
+#pressure-preview .layout {display:grid;grid-template-columns:minmax(0,1fr) 204px}
+#pressure-preview .reading, #pressure-preview .caption {display:flex;align-items:center;justify-content:space-between;gap:4px;padding:16px}
+#pressure-preview .reading small {display:block;font-size:12px;color:var(--sub);margin-bottom:3px}
+#pressure-preview .reading b {font-size:clamp(20px,4cqw,29px);font-weight:600}
+#pressure-preview #pressure {color:var(--line)}
+#pressure-preview #diff {display:block;font-size:16px}
+#pressure-preview #forecast {touch-action:pan-y;cursor:crosshair;user-select:none}
+#pressure-preview svg {display:block;overflow:hidden}
+#pressure-preview .legend, #pressure-preview nav {display:flex;justify-content:center;gap:12px;flex-wrap:wrap;padding:12px 4px}
+#pressure-preview .legend {font-size:12px;gap:8px}
+#pressure-preview .legend span {background:var(--tone);padding:3px 6px;border-radius:4px}
+#pressure-preview button {font:inherit;color:inherit;background:var(--paper);border:1px solid var(--rule);border-radius:8px;cursor:pointer;min-height:44px;padding:5px 12px}
+#pressure-preview button:hover {background:var(--mist)}
+#pressure-preview button:disabled {opacity:.5;cursor:default}
+#pressure-preview #now {background:var(--sea);color:var(--paper);border-color:var(--sea);min-width:72px}
+#pressure-preview .list {border-left:1px solid var(--rule);padding:0 8px 8px}
+#pressure-preview .caption {padding:12px 4px;font-size:12px}
+#pressure-preview .caption span {color:var(--sub);font-size:11px}
+#pressure-preview #days {display:grid;gap:2px}
+#pressure-preview #days button {display:flex;align-items:center;justify-content:space-between;gap:2px;font-size:13px;padding:4px 7px;border:1px solid transparent;min-height:35px}
+#pressure-preview #days b {background:var(--tone);min-width:36px;border-radius:5px;padding:2px 4px}
+#pressure-preview #days button[aria-pressed=true] {border-color:var(--sea);background:var(--mist);font-weight:bold}
+@container (max-width:799px) {
+  #pressure-preview .layout {grid-template-columns:minmax(0,1fr)}
+  #pressure-preview .list {border-left:none;border-top:1px solid var(--rule)}
+  #pressure-preview #days {grid-template-columns:repeat(6,minmax(0,1fr))}
+  #pressure-preview #days button {flex-direction:column;padding:4px 0;font-size:12px}
+}
+@container (max-width:445px) {
+  #pressure-preview .reading {padding:12px 8px;font-size:12px}
+  #pressure-preview #diff {font-size:14px}
+  #pressure-preview .legend {font-size:11px;gap:4px}
+  #pressure-preview nav {gap:5px;padding-top:2px}
+  #pressure-preview #days {grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media (pointer:coarse) {#pressure-preview #days button {min-height:44px}}
+</style>
+<script>
+(() => {
+  const root = document.getElementById('pressure-preview');
+  const el = id => root.querySelector('#'+id);
+  const plot = el('forecast');
+  // 架空の12月17日10時から27日10時まで。気圧は0.1 hPa単位。
+  const values = [10150,10158,10142,10090,10067,10075,10084,10101,10146,10158,10153,10150,10169,10175,10169,10160,10139,10073,10065,10061,10088,10117,10139,10150,10148,10136,10123,10118,10112,10127,10147,10169,10180,10171,10139,10099,10067,10052,10084,10134,10168,10170,10148,10122,10100];
+  function pressure(t) {
+    const i = Math.floor(t/6);
+    return Math.round(values[i]+(values[i+1]-values[i])*(t%6)/6);
+  }
+  const diff = t => pressure(t)-pressure(t-6);
+  const tone = d => d<=-60?'fast':d<=-40?'fall':d<=-20?'mild':d>=40?'rise':'paper';
+  const labels = {fast:'⇊ 急低下',fall:'↓ 低下',mild:'↘ やや低下',rise:'↑ 上昇',paper:'通常'};
+  const date = t => 17+Math.floor(t/24);
+  const weekday = t => '木金土日月火水'[Math.floor(t/24)%7];
+  const icon = t => pressure(t)<10095?'☂':pressure(t)<10140?'☁':t%24<6||t%24>=18?'☾':'☀';
+  const temp = t => Math.round(9+4*Math.cos((t-14)*Math.PI/12));
+  let selected = 10, start = 6, span, xHour;
+  const days = Array.from({length:11},(_,i)=>{
+    const first = Math.max(10,i*24), last = Math.min(250,i*24+23);
+    let best = first;
+    for(let t=first+1;t<=last;t++) if(diff(t)<Math.min(0,diff(best))) best=t;
+    const button = document.createElement('button');
+    const range = i===0?' 10時〜':i===10?' 〜10時':'';
+    button.innerHTML='<span>'+date(best)+'('+weekday(best)+')<small>'+range+'</small></span><span>'+icon(best)+'</span><b>'+Math.max(0,-diff(best)/10).toFixed(1)+'</b>';
+    button.style.setProperty('--tone','var(--'+tone(Math.min(diff(best),0))+')');
+    button.setAttribute('aria-label','12月'+date(best)+'日 '+first%24+'時から'+last%24+'時 最大低下量 '+Math.max(0,-diff(best)/10).toFixed(1)+' hPa');
+    button.onclick=()=>select(best,true);
+    el('days').append(button);
+    return button;
+  });
+  function select(t,center=false) {
+    selected=Math.max(6,Math.min(250,Math.round(t)));
+    if(center || selected<start || selected>start+span) start=selected-Math.floor(span/3);
+    draw();
+  }
+  function draw() {
+    const w=plot.clientWidth;
+    if(w<150) return;
+    span=w>=580?48:24;
+    start=Math.max(6,Math.min(start,250-span));
+    if(selected<start || selected>start+span) start=Math.max(6,Math.min(selected-6,250-span));
+    const t=selected, delta=diff(t);
+    el('date').textContent='12/'+date(t)+'（'+weekday(t)+'）';
+    el('hour').textContent=t%24+'時'+(t===10?'・今':'');
+    el('weather').textContent=icon(t)+' '+temp(t)+'℃';
+    el('pressure').textContent=(pressure(t)/10).toFixed(1);
+    el('period').textContent=(t-6)%24+'〜'+t%24+'時の変化';
+    el('diff').textContent=(delta>0?'+':'')+(delta/10).toFixed(1)+' hPa';
+    el('previous').disabled=t===6;
+    el('next').disabled=t===250;
+    days.forEach((button,i)=>button.setAttribute('aria-pressed',String(date(t)===17+i)));
+    const px=(w-64)/span, x=h=>44+(h-start)*px, y=p=>280-(p-10040)*1.22;
+    xHour=offset=>start+(offset-44)/px;
+    const text=(a,b,s,size=12,color='ink')=>'<text x="'+a+'" y="'+b+'" text-anchor="middle" font-size="'+size+'" fill="var(--'+color+')">'+s+'</text>';
+    const line=(a,b,c,d,color='rule',dash='')=>'<line x1="'+a+'" y1="'+b+'" x2="'+c+'" y2="'+d+'" stroke="var(--'+color+')" stroke-dasharray="'+dash+'"/>';
+    let svg='<svg width="100%" height="292" role="img" aria-label="気圧の推移 '+labels[tone(delta)]+'"><rect width="100%" height="76" fill="var(--mist)"/>';
+    let points=[];
+    const step=px*3<39?6:3;
+    for(let h=start;h<=start+span;h++) {
+      const a=x(h), level=tone(diff(h));
+      svg+='<rect x="'+(a-px/2)+'" y="76" width="'+(px+0.3)+'" height="210" fill="var(--'+level+')"/>';
+      if(h%step===0) {
+        svg+=line(a,76,a,286)+text(a,18,h%24===0?'12/'+date(h):h%24+'時',11)+text(a,43,icon(h),20)+text(a,65,temp(h)+'°');
+      }
+      points.push(a+','+y(pressure(h)));
+    }
+    svg+=text(20,65,'hPa',11,'sub');
+    for(let p=10050;p<=10180;p+=30) svg+=line(39,y(p),w,y(p))+text(20,y(p)+4,p/10,11,'sub');
+    if(start<=10 && t!==10) svg+=line(x(10),76,x(10),286,'sub','4 3')+text(x(10),95,'今',12,'sub');
+    svg+='<polyline points="'+points.join(' ')+'" stroke="var(--line)" stroke-width="3" stroke-linejoin="round" fill="none"/>';
+    svg+=line(x(t),76,x(t),286,'ink')+'<circle cx="'+x(t)+'" cy="'+y(pressure(t))+'" r="5" fill="var(--paper)" stroke="var(--line)" stroke-width="3"/>';
+    const labelX=Math.max(75,Math.min(w-40,x(t))), labelY=y(pressure(t))-19;
+    svg+='<rect x="'+(labelX-33)+'" y="'+(labelY-13)+'" width="66" height="19" rx="5" fill="var(--'+tone(delta)+')"/>';
+    svg+=text(labelX,labelY,labels[tone(delta)],12);
+    plot.innerHTML=svg+'</svg>';
+  }
+  el('previous').onclick=()=>select(selected-1);
+  el('next').onclick=()=>select(selected+1);
+  el('now').onclick=()=>{start=6;select(10)};
+  root.addEventListener('keydown',e=>{
+    if(e.key==='ArrowLeft'||e.key==='ArrowRight') {e.preventDefault();select(selected+(e.key==='ArrowLeft'?-1:1))}
+  });
+  let drag;
+  plot.onpointerdown=e=>{drag={x:e.clientX,t:selected,start};plot.setPointerCapture(e.pointerId)};
+  plot.onpointermove=e=>{
+    if(!drag || Math.abs(e.clientX-drag.x)<6) return;
+    const shift=Math.round((drag.x-e.clientX)*span/(plot.clientWidth-64));
+    start=drag.start+shift;
+    select(drag.t+shift);
+  };
+  plot.onpointerup=e=>{
+    if(drag && Math.abs(e.clientX-drag.x)<6) select(Math.min(start+span,Math.max(start,xHour(e.clientX-plot.getBoundingClientRect().left))));
+    drag=null;
+  };
+  plot.onpointercancel=()=>{drag=null};
+  new ResizeObserver(draw).observe(plot);
+  draw();
+})();
+</script>
